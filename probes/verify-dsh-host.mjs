@@ -29,6 +29,11 @@ try {
   for (const file of ["package.json", "lib", "scripts", "cordis.patch.yml"]) {
     cpSync(join(root, file), join(profile, "node_modules", pkg.name, file), { recursive: true });
   }
+  const isolation = process.argv.includes("--isolation");
+  if (isolation) {
+    const file = join(profile, "node_modules", pkg.name, "lib/providers/workbuddy/index.js");
+    writeFileSync(file, 'throw new Error("simulated missing host API");');
+  }
   assert(cli("web", "--dump-config").includes(pkg.name), "DSH skipped the plugin bundle");
   child = spawn("dsh", ["web", "--no-open", "--port", "0"], { env, stdio: ["ignore", "pipe", "pipe"] });
   const origin = await new Promise((resolve, reject) => {
@@ -45,6 +50,11 @@ try {
   });
   for (const route of ["workbuddy-connect/1", "trae-connect", "qoder-connect", "doubao-connect"]) {
     const response = await fetch(origin + "/plugins/dsh-" + route + "/status", { signal: AbortSignal.timeout(8000) });
+    if (isolation && route.startsWith("workbuddy-")) {
+      assert.notEqual(response.status, 200, "Fault injection failed");
+      console.log(route, "isolated");
+      continue;
+    }
     assert.equal(response.status, 200, route);
     assert.equal((await response.json()).status, "signed-out", route);
     console.log(route, "OK");

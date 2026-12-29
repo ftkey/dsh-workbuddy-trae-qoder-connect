@@ -1,0 +1,32 @@
+name: DSH compatibility
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 2 * * *'
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        dsh: ['0.3.0-rc.4', '0.4.0-rc.1', latest, next, alpha]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: Install isolated host
+        run: |
+          npm install -g pnpm@12.21.0
+          mkdir -p "$RUNNER_TEMP/host"
+          pnpm --dir "$RUNNER_TEMP/host" add --ignore-scripts --config.node-linker=hoisted "@deepseek-ai/dsh@${{ matrix.dsh }}"
+          echo "$RUNNER_TEMP/host/node_modules/.bin" >> "$GITHUB_PATH"
+      - run: node probes/verify-install-peers.mjs
+      - run: node probes/verify-dsh-host.mjs
+      - run: node probes/verify-dsh-host.mjs --isolation
